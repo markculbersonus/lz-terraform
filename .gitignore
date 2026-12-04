@@ -1,0 +1,25 @@
+# Terraform's downloaded providers and modules (huge, re-downloaded by init)
+.terraform/
+
+# STATE: Terraform's memory of what it built. Can contain secrets. Lives in Azure storage, never in git.
+*.tfstate
+*.tfstate.*
+
+# Saved plan files: can contain secrets too
+tfplan
+*.tfplan
+
+# Variable files with real values (we'll commit an example file instead)
+*.auto.tfvars
+secret.tfvars
+
+# Crash logs and local overrides
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Mac clutter
+.DS_Store
