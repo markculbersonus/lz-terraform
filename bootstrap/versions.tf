@@ -13,7 +13,7 @@ terraform {
       version = "~> 3.0"
     }
     random = {
-      source  = "hashicorp/random"  # makes the storage name unique
+      source  = "hashicorp/random" # makes the storage name unique
       version = "~> 3.6"
     }
   }
@@ -21,8 +21,8 @@ terraform {
 
 provider "azurerm" {
   features {}
-
-  # The storage account will have access keys turned OFF,
-  # so Terraform must use your Entra login to manage containers.
   storage_use_azuread = true
+
+  # Only register the core resource providers, not dozens of extras
+  resource_provider_registrations = "core"
 }
