@@ -1,0 +1,94 @@
+name: tf-apply
+
+# 🔔 WHEN: something lands on main (a merged PR) that touches Terraform, or you click "Run"
+on:
+  push:
+    branches: [main]
+    paths:
+      - "envs/**"
+      - "modules/**"
+      - ".github/workflows/tf-apply.yml"
+  workflow_dispatch:
+
+permissions:
+  id-token: write # 🎫 ask for wristbands
+  contents: read
+
+# 🚦 Same traffic light as tf-plan: one Terraform job at a time
+concurrency:
+  group: tfstate-lab
+  cancel-in-progress: false
+
+env:
+  ARM_USE_OIDC: "true"
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_IN_AUTOMATION: "true"
+  TF_VERSION: 1.17.2
+
+jobs:
+  # ===================== JOB 1: write the list 📝 =====================
+  plan:
+    runs-on: ubuntu-latest
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_PLAN }} # 🤖👀 plan robot (sticker: main branch)
+    defaults:
+      run:
+        working-directory: envs/lab
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Init
+        run: terraform init -input=false
+
+      - name: Plan 📝
+        run: terraform plan -input=false -no-color -out=tfplan
+
+      - name: Show plan on the run summary page 👀
+        run: |
+          echo '### 📝 Plan to be applied' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          terraform show -no-color tfplan >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save the list 💾
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan
+          path: envs/lab/tfplan
+          retention-days: 3
+
+  # ===================== JOB 2: buy only what's on the list 🛒 =====================
+  apply:
+    needs: plan          # ⏭️ only after Job 1 succeeds
+    runs-on: ubuntu-latest
+    environment: lab     # 🚪✋ STOPS HERE until you approve
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_APPLY }} # 🤖🔨 apply robot (sticker: environment:lab)
+    defaults:
+      run:
+        working-directory: envs/lab
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TF_VERSION }}
+          terraform_wrapper: false
+
+      - name: Init
+        run: terraform init -input=false
+
+      - name: Get the approved list 📥
+        uses: actions/download-artifact@v4
+        with:
+          name: tfplan
+          path: envs/lab
+
+      - name: Apply exactly that plan 🔨
+        run: terraform apply -input=false -no-color tfplan

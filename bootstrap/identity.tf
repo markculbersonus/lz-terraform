@@ -1,5 +1,5 @@
 locals {
-  github_repo   = "markculbersonus/lz-terraform"
+  github_repo   = "markculbersonus@329317875/lz-terraform@1482855770"
   github_issuer = "https://token.actions.githubusercontent.com" # GitHub's wristband booth
   aad_audience  = ["api://AzureADTokenExchange"]                # "this wristband is for Azure"
 }
