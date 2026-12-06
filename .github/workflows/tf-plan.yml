@@ -1,0 +1,93 @@
+name: tf-plan
+
+# 🔔 WHEN: a PR into main that touches Terraform code (or this file)
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "envs/**"
+      - "modules/**"
+      - ".github/workflows/tf-plan.yml"
+
+# 🎟️ What this workflow's GitHub token may do (least privilege)
+permissions:
+  id-token: write      # ask GitHub for an OIDC wristband 🎫
+  contents: read       # read the code
+  pull-requests: write # post the plan comment 💬
+
+# 🚦 Only one Terraform job at a time touches lab state
+concurrency:
+  group: tfstate-lab
+  cancel-in-progress: false
+
+# 🤖👀 Become the PLAN robot via OIDC (no secrets!)
+env:
+  ARM_USE_OIDC: "true"
+  ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID_PLAN }}
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  TF_IN_AUTOMATION: "true"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: envs/lab
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2 # 📌 same version as your laptop
+          terraform_wrapper: false
+
+      - name: Format check 🧹
+        run: terraform fmt -check -recursive
+        working-directory: .
+
+      - name: Init
+        run: terraform init -input=false
+
+      - name: Validate ✏️
+        run: terraform validate -no-color
+
+      - name: Install tflint
+        uses: terraform-linters/setup-tflint@v4
+
+      - name: Lint 🔍
+        run: tflint --init && tflint --recursive
+
+      - name: Security scan 🛡️
+        run: |
+          pip install --quiet checkov==3.4.14
+          checkov -d . --framework terraform --quiet --compact
+
+      - name: Plan 👀
+        run: |
+          terraform plan -input=false -no-color -out=tfplan
+          terraform show -no-color tfplan > plan.txt
+
+      - name: Upload plan file
+        uses: actions/upload-artifact@v4
+        with:
+          name: tfplan-pr-${{ github.event.pull_request.number }}
+          path: envs/lab/tfplan
+          retention-days: 7
+
+      - name: Comment plan on PR 💬
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            let plan = fs.readFileSync('envs/lab/plan.txt', 'utf8');
+            if (plan.length > 60000) plan = plan.substring(0, 60000) + '\n... (truncated)';
+            await github.rest.issues.createComment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.issue.number,
+              body: '### 👀 Terraform plan: `envs/lab`\n```\n' + plan + '\n```'
+            });
