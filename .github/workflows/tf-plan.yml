@@ -61,10 +61,8 @@ jobs:
       - name: Lint 🔍
         run: tflint --init && tflint --recursive
 
-      - name: Security scan 🛡️
-        run: |
-          pip install --quiet checkov==3.4.14
-          checkov -d . --framework terraform --quiet --compact
+      - name:  Security scan 🛡️
+        run: pipx run checkov==3.4.14 -d . --framework terraform --compact
 
       - name: Plan 👀
         run: |
